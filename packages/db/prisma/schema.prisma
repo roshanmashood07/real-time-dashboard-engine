@@ -1,0 +1,328 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum DatasetSourceType {
+  API
+  DATABASE
+  FILE
+  STREAM
+  MANUAL
+}
+
+enum WidgetType {
+  LINE_CHART
+  BAR_CHART
+  AREA_CHART
+  PIE_CHART
+  STAT
+  TABLE
+}
+
+enum AlertCondition {
+  GREATER_THAN
+  GREATER_THAN_OR_EQUAL
+  LESS_THAN
+  LESS_THAN_OR_EQUAL
+  EQUAL
+  NOT_EQUAL
+}
+
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AlertStatus {
+  ACTIVE
+  TRIGGERED
+  ACKNOWLEDGED
+  RESOLVED
+  DISABLED
+}
+
+enum DataSourceStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+  NOT_CONFIGURED
+}
+
+enum ActivityType {
+  DATASET_CREATED
+  DATASET_UPDATED
+  DATASET_DELETED
+  RECORD_CREATED
+  RECORD_DELETED
+  CSV_IMPORTED
+  ALERT_CREATED
+  ALERT_UPDATED
+  ALERT_TRIGGERED
+  ALERT_ACKNOWLEDGED
+  ALERT_RESOLVED
+  ALERT_DELETED
+  SOURCE_CREATED
+  SOURCE_UPDATED
+  SOURCE_DELETED
+  SETTINGS_UPDATED
+}
+
+model User {
+  id            String      @id @default(cuid())
+  email         String      @unique
+  name          String?
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  role          UserRole    @default(VIEWER)
+  tenantId      String?
+  tenant        Tenant?     @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  accounts      Account[]
+  sessions      Session[]
+  datasets      Dataset[]
+  dashboards    Dashboard[]
+  alerts        Alert[]
+  alertEvents   AlertEvent[]
+  dataSources   DataSource[]
+  activityLogs  ActivityLog[]
+  preferences   UserPreference?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("tenants")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model Dataset {
+  id          String            @id @default(cuid())
+  name        String
+  description String?
+  sourceType  DatasetSourceType @default(MANUAL)
+  schema      Json?
+  ownerId     String
+  owner       User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  records     DataRecord[]
+  widgets     Widget[]
+  alerts      Alert[]
+  dataSources DataSource[]
+  activityLogs ActivityLog[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([ownerId])
+  @@index([sourceType])
+  @@index([ownerId, updatedAt])
+  @@map("datasets")
+}
+
+model DataRecord {
+  id         String   @id @default(cuid())
+  datasetId  String
+  dataset    Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  timestamp  DateTime @default(now())
+  payload    Json
+  metrics    Json?
+  dimensions Json?
+  createdAt  DateTime @default(now())
+
+  @@index([datasetId, timestamp])
+  @@index([timestamp])
+  @@map("data_records")
+}
+
+model Dashboard {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  layout      Json?
+  isPublic    Boolean  @default(false)
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  widgets     Widget[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([isPublic])
+  @@map("dashboards")
+}
+
+model Widget {
+  id                 String     @id @default(cuid())
+  title              String
+  type               WidgetType
+  config             Json
+  query              Json?
+  position           Json?
+  refreshIntervalSec Int        @default(5)
+  dashboardId        String
+  dashboard          Dashboard  @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  datasetId          String?
+  dataset            Dataset?   @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  @@index([dashboardId])
+  @@index([datasetId])
+  @@map("widgets")
+}
+
+model Alert {
+  id               String         @id @default(cuid())
+  name             String
+  metric           String
+  condition        AlertCondition
+  threshold        Float
+  evaluationWindow String         @default("5m")
+  severity         AlertSeverity  @default(MEDIUM)
+  status           AlertStatus    @default(ACTIVE)
+  enabled          Boolean        @default(true)
+  currentValue     Float?
+  lastEvaluatedAt  DateTime?
+  lastTriggeredAt  DateTime?
+  datasetId        String
+  dataset          Dataset        @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  ownerId          String
+  owner            User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  events           AlertEvent[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([ownerId, status])
+  @@index([datasetId])
+  @@index([enabled])
+  @@map("alerts")
+}
+
+model AlertEvent {
+  id        String      @id @default(cuid())
+  alertId   String
+  alert     Alert       @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  ownerId   String
+  owner     User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  status    AlertStatus
+  value     Float?
+  message   String
+  createdAt DateTime    @default(now())
+
+  @@index([alertId, createdAt])
+  @@index([ownerId, createdAt])
+  @@map("alert_events")
+}
+
+model UserPreference {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme               String   @default("dark")
+  defaultDashboard    String   @default("overview")
+  refreshIntervalSec  Int      @default(30)
+  defaultDateRange    String   @default("30d")
+  compactTables       Boolean  @default(false)
+  emailNotifications  Boolean  @default(false)
+  alertNotifications  Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@map("user_preferences")
+}
+
+model DataSource {
+  id          String            @id @default(cuid())
+  name        String
+  type        DatasetSourceType @default(MANUAL)
+  status      DataSourceStatus  @default(NOT_CONFIGURED)
+  config      Json?
+  lastTestedAt DateTime?
+  enabled     Boolean           @default(true)
+  ownerId     String
+  owner       User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  datasetId   String?
+  dataset     Dataset?          @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([ownerId, status])
+  @@index([datasetId])
+  @@map("data_sources")
+}
+
+model ActivityLog {
+  id        String       @id @default(cuid())
+  type      ActivityType
+  message   String
+  metadata  Json?
+  ownerId   String
+  owner     User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  datasetId String?
+  dataset   Dataset?     @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+  createdAt DateTime     @default(now())
+
+  @@index([ownerId, createdAt])
+  @@index([datasetId, createdAt])
+  @@map("activity_logs")
+}

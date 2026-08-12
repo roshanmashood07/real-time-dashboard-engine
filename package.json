@@ -1,0 +1,29 @@
+{
+  "name": "real-time-dashboard-engine",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @dashboard/web run dev",
+    "build": "npm --workspace @dashboard/web run build",
+    "lint": "npm --workspace @dashboard/web run lint",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "npm --workspace @dashboard/web run typecheck",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:setup": "npm run db:up && npm run prisma:migrate && npm run prisma:seed",
+    "prisma:generate": "npm --workspace @dashboard/db run prisma:generate",
+    "prisma:migrate": "npm --workspace @dashboard/db run prisma:migrate",
+    "prisma:migrate:status": "npm --workspace @dashboard/db run prisma:migrate:status",
+    "prisma:seed": "npm --workspace @dashboard/db run prisma:seed",
+    "prisma:validate": "npm --workspace @dashboard/db run prisma:validate",
+    "prisma:studio": "npm --workspace @dashboard/db run prisma:studio"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
